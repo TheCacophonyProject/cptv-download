@@ -137,6 +137,8 @@ def main():
     s3_archive_config = config["s3_archive_auth"]
     archive_bucket = s3_archive_config["bucket"]
     del s3_archive_config["bucket"]
+    del s3_archive_config["db_bucket"]
+
     s3_archive = boto3.resource("s3", **s3_archive_config)
     global s3_archive_bucket
     s3_archive_bucket = s3_archive.Bucket(archive_bucket)
