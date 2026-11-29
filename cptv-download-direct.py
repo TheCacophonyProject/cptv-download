@@ -320,9 +320,11 @@ def meta_file_path(out_dir, rec_id, rec_datetime, device_name):
     # session timezone is UTC (see connect_to_db) to match cptv-download.py
     dtstring = rec_datetime.strftime("%Y%m%d-%H%M%S")
     # match old cptv-download so dont redl files
-    file_base = f"{rec_id}-{dtstring}-{device_name}.txt"
+    file_base = f"{rec_id}-{dtstring}-{device_name}"
+    # hash the name without the extension, as cptv-download.py does,
+    # so both scripts put a recording in the same folder
     out_folder = get_distributed_folder(file_base)
-    return out_dir / out_folder / file_base
+    return out_dir / out_folder / f"{file_base}.txt"
 
 
 def queue_raw_file(rec_id, raw_file_key, meta_file, s3_queue, file_type):
