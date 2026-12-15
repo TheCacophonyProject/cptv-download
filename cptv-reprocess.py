@@ -1,6 +1,7 @@
 #!/usr/bin/python
 
 import argparse
+import getpass
 from datetime import datetime, timedelta
 
 from cacophonyapi.user import UserAPI as API
@@ -15,6 +16,17 @@ def reprocess(args):
 
     print(f"Querying server {args.server}")
     print(f"Limit is {args.limit}")
+    if args.id_file:
+        recordings = read_id_file(args.id_file)
+        if args.limit is not None:
+            recordings = recordings[: args.limit]
+        print(f"Reprocessing {len(recordings)} recordings from {args.id_file}")
+        for i in range(0, len(recordings), args.batch_size):
+            batch = recordings[i : i + args.batch_size]
+            print(f"Reprocessing {batch}")
+            api.reprocess(batch)
+        return
+
     if len(args.recording_id) == 1:
         recordings = [
             int(rec_id) for rec_id in args.recording_id[0].split(",") if rec_id
@@ -63,8 +75,30 @@ def reprocess(args):
             break
 
 
+def read_id_file(path):
+    """Read recording ids from a file, one per line.
+    Blank lines and lines starting with # are skipped. If a line has
+    multiple comma separated columns, the first column is used."""
+    ids = []
+    with open(path) as f:
+        for line_no, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            value = line.split(",")[0].strip()
+            try:
+                ids.append(int(value))
+            except ValueError:
+                # allow a header row
+                print(f"Skipping line {line_no}: {line!r}")
+    return ids
+
+
 def main():
     args = parse_args()
+    if args.test:
+        args.server = "https://api-test.cacophony.org.nz"
+    args.password = getpass.getpass(f"Password for {args.user} on {args.server}: ")
     if args.before is not None:
         args.before = parse_date(args.before)
     if args.after is not None:
@@ -99,9 +133,14 @@ def parse_args():
     parser = argparse.ArgumentParser()
 
     parser.add_argument("user", help="API server username")
-    parser.add_argument("password", help="API server password")
+
     parser.add_argument(
         "-s", "--server", default="https://api.cacophony.org.nz", help="API server URL"
+    )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help="Use the test server https://api-test.cacophony.org.nz",
     )
     parser.add_argument(
         "--before",
@@ -145,6 +184,18 @@ def parse_args():
         type=recording_range,
         default=[],
         help="Specify a recording range start:end or comma separated list of recordings to reprocess id,id2,...",
+    )
+    parser.add_argument(
+        "-f",
+        "--id-file",
+        default=None,
+        help="File containing recording ids to reprocess, one per line",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=100,
+        help="Number of recordings to send per reprocess request when using --id-file",
     )
 
     # parser.add_argument(
