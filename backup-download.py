@@ -6,6 +6,7 @@ import boto3
 import socket
 import argparse
 from pathlib import Path
+import logging
 
 HOST_NAME = socket.gethostname()
 CONFIG_FILE = "./config.yaml"
@@ -30,10 +31,10 @@ def main():
     download_dir = Path(args.out_folder)
     download_dir.mkdir(exist_ok=True)
 
-    print("Running DB backup")
+    logging.info("Running DB backup")
 
     if not os.path.exists(CONFIG_FILE):
-        print(f"failed to find config file '{CONFIG_FILE}'")
+        logging.error(f"failed to find config file '{CONFIG_FILE}'")
         sys.exit()
 
     with open(CONFIG_FILE, "r") as f:
@@ -52,15 +53,14 @@ def main():
         if latest_file is None or obj.last_modified > latest_modified:
             latest_file = obj.key
             latest_modified = obj.last_modified
-    print(f"The latest file is: {latest_file}")
+    logging.info(f"The latest file is: {latest_file}")
     s3_file = Path(latest_file)
-    print(s3_file.name)
     save_file = download_dir / s3_file.name
     if save_file.exists():
-        print("DB file already exists ", save_file)
+        logging.info("DB file already exists %s", save_file)
     else:
         bucket.download_file(latest_file, save_file)
-        print(f"Downloaded to {save_file}")
+        logging.info(f"Downloaded to {save_file}")
 
     # point latest.pgdump at the newest dump, replacing any existing link.
     # target is relative to the link's folder, so just use the file name
@@ -70,10 +70,26 @@ def main():
         tmp_link.unlink()
     os.symlink(save_file.name, tmp_link)
     os.replace(tmp_link, link_f)
-    print(f"Linked {link_f} -> {save_file.name}")
+    logging.info(f"Linked {link_f} -> {save_file.name}")
 
-    print(f"Restore with sudo -u postgres pg_restore --clean -d cacodb {save_file}")
+    logging.info(
+        f"Restore with sudo -u postgres pg_restore --clean -d cacodb {save_file}"
+    )
+    print(save_file.resolve())
+
+
+def init_logging():
+    """Set up logging for use by various classifier pipeline scripts.
+
+    Logs will go to stderr.
+    """
+
+    fmt = "%(levelname)7s %(message)s"
+    logging.basicConfig(
+        stream=sys.stderr, level=logging.INFO, format=fmt, datefmt="%Y-%m-%d %H:%M:%S"
+    )
 
 
 if __name__ == "__main__":
+    init_logging()
     main()
