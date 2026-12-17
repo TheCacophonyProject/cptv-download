@@ -30,7 +30,7 @@ from
 		"Recording"."processingState",
 		"Recording"."duration",
 		ST_Y("Recording"."location") as "lat",
-		ST_Y("Recording"."location") as "lng",
+		ST_X("Recording"."location") as "lng",
 		"Recording"."batteryLevel",
 		"Recording"."DeviceId",
 		"Recording"."GroupId",
