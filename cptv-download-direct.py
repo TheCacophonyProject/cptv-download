@@ -121,6 +121,12 @@ def get_tag_filter(args):
     return TAG_FILTERS[args.tagged or "human"]
 
 
+def get_group_filter(args):
+    if args.group_id is None:
+        return ""
+    return f'and "Recording"."GroupId" = {args.group_id}'
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -151,6 +157,11 @@ def parse_args():
         action="store_true",
         help="Rewrite metadata .txt files that already exist. By default recordings "
         "with existing metadata are skipped (only a missing raw file is downloaded)",
+    )
+    parser.add_argument(
+        "--group-id",
+        type=int,
+        help="Only download recordings belonging to the group with this id",
     )
     parser.add_argument("out_folder", help="Root folder to place downloaded files in.")
     args = parser.parse_args()
@@ -234,6 +245,7 @@ def main():
             type=args.type,
             start_date=start_date,
             tag_filter=get_tag_filter(args),
+            group_filter=get_group_filter(args),
             limit="{limit}",
             offset="{offset}",
         )

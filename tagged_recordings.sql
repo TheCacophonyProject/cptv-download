@@ -50,7 +50,8 @@ from
 	where
 		(("Recording"."type" = '{type}'
 			and ("Recording"."recordingDateTime" >= '{start_date}')
-			and "Recording"."deletedAt" is null)
+			and "Recording"."deletedAt" is null
+			{group_filter})
 		and ({tag_filter}))
 	order by
 		"recordingDateTime" desc,
