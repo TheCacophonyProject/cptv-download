@@ -52,6 +52,17 @@ TAG_FILTERS = {
                 and "Tracks"."archivedAt" is null
                 and "Tags"."archivedAt" is null
         )""",
+    # any track tagged by the Master AI model
+    "ai": """
+        exists (
+            select 1 from "Tracks"
+            inner join "TrackTags" as "Tags" on "Tracks"."id" = "Tags"."TrackId"
+            where "Tracks"."RecordingId" = "Recording".id
+                and "Tracks"."archivedAt" is null
+                and "Tags"."archivedAt" is null
+                and "Tags".automatic
+                and "Tags"."model" = 'Master'
+        )""",
     # a track where the Master AI model tagged it as noise,
     # and no human has tagged the recording or any of its tracks
     "master-noise": f"""
@@ -69,6 +80,47 @@ TAG_FILTERS = {
 }
 
 
+def label_filter(labels, tagged):
+    """Recordings with a track tag, or recording tag, matching any of labels
+
+    tagged limits which tags can match: "human", "ai" (Master model) or any
+    """
+    quoted = ", ".join("'" + label.replace("'", "''") + "'" for label in labels)
+    # the query is formatted again for each page, so escape any braces
+    quoted = quoted.replace("{", "{{").replace("}", "}}")
+    tagger = ""
+    if tagged == "human":
+        tagger = 'and not "Tags".automatic'
+    elif tagged == "ai":
+        tagger = """and "Tags".automatic and "Tags"."model" = 'Master'"""
+    track_filter = f"""
+        exists (
+            select 1 from "Tracks"
+            inner join "TrackTags" as "Tags" on "Tracks"."id" = "Tags"."TrackId"
+            where "Tracks"."RecordingId" = "Recording".id
+                and "Tracks"."archivedAt" is null
+                and "Tags"."archivedAt" is null
+                and "Tags"."what" in ({quoted})
+                {tagger}
+        )"""
+    if tagged == "ai":
+        # only track tags have a model
+        return track_filter
+    return f"""{track_filter}
+        or exists (
+            select 1 from "Tags"
+            where "Tags"."RecordingId" = "Recording".id
+                and "Tags"."detail" in ({quoted})
+                {tagger}
+        )"""
+
+
+def get_tag_filter(args):
+    if args.label:
+        return label_filter(args.label, args.tagged)
+    return TAG_FILTERS[args.tagged or "human"]
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -83,9 +135,16 @@ def parse_args():
     parser.add_argument(
         "--tagged",
         choices=TAG_FILTERS.keys(),
-        default="human",
-        help="human: recordings with human tags (default). any: recordings with any tagged tracks. "
+        help="human: recordings with human tags (default without --label). any: recordings with any tagged tracks. "
+        "ai: recordings with tracks tagged by the Master model. "
         "master-noise: recordings with a track the Master model tagged as noise and no human tags",
+    )
+    parser.add_argument(
+        "--label",
+        action="append",
+        help="Only download recordings with a tag of this label, e.g. possum. Repeat to "
+        "match any of several labels. Matches AI and human tags, use with "
+        "--tagged human or --tagged ai to only match human or Master model tags",
     )
     parser.add_argument(
         "--overwrite-meta",
@@ -95,6 +154,8 @@ def parse_args():
     )
     parser.add_argument("out_folder", help="Root folder to place downloaded files in.")
     args = parser.parse_args()
+    if args.label and args.tagged == "master-noise":
+        parser.error("--label cannot be used with --tagged master-noise")
     return args
 
 
@@ -172,7 +233,7 @@ def main():
         taggedthermals_sql = f.read().format(
             type=args.type,
             start_date=start_date,
-            tag_filter=TAG_FILTERS[args.tagged],
+            tag_filter=get_tag_filter(args),
             limit="{limit}",
             offset="{offset}",
         )
